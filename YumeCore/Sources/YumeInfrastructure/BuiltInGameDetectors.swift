@@ -147,12 +147,7 @@ public struct SignatureGameDetector: GameDetector, Sendable {
             }
         }
 
-        var score = min(100, collectedEvidence.reduce(0) { $0 + max(0, $1.score) })
-        if descriptor.id.rawValue == "flash",
-           requiredEvidence.first?.relativePath.rawValue.contains("/") == true {
-            // A nested cutscene should not defeat the host project's bootstrap.
-            score = 35
-        }
+        let score = min(100, collectedEvidence.reduce(0) { $0 + max(0, $1.score) })
         let status: CompatibilityStatus
         if issues.contains(where: { $0.severity == .blocking }) {
             status = .unsupported

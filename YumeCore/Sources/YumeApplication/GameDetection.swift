@@ -86,7 +86,15 @@ public struct DetectorRegistry: Sendable {
     }
 
     public func decide(_ snapshot: DetectionSnapshot) -> DetectionDecision {
-        let matches = detectors.compactMap { $0.probe(snapshot) }.sorted(by: Self.preferred)
+        var matches = detectors.compactMap { $0.probe(snapshot) }.sorted(by: Self.preferred)
+        // Keep the original document root for standalone SWFs. Only suppress
+        // a nested movie if there is another project entry at this root.
+        if matches.contains(where: { $0.engine.id.rawValue != "flash" && $0.confidence >= 55 }) {
+            matches.removeAll { probe in
+                probe.engine.id.rawValue == "flash" &&
+                    probe.evidence.contains { $0.kind == .requiredFile && $0.relativePath.rawValue.contains("/") }
+            }
+        }
         guard let best = matches.first else { return .noMatch }
 
         let contenders = matches.filter { best.confidence - $0.confidence <= ambiguityTolerance }
