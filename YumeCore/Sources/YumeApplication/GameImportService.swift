@@ -423,9 +423,9 @@ public enum DetectionCandidateCollapse: Sendable {
         var kept: [ProbeResult] = []
         for probe in sorted {
             if probe.engine.id.rawValue == "flash" {
-                let overshadowed = kept.contains { other in
+                let overshadowed = sorted.contains { other in
                     other.engine.id.rawValue != "flash"
-                        && other.confidence >= 70
+                        && other.confidence >= 55
                         && isSameOrNested(other.rootRelativePath, probe.rootRelativePath)
                 }
                 if overshadowed { continue }

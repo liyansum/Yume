@@ -19,7 +19,9 @@ struct RTPSettingsView: View {
 
     private var embedded: [RPGMakerRTPVariant] {
         RPGMakerRTPVariant.allCases.filter { variant in
-            Bundle.main.url(forResource: variant.rawValue, withExtension: nil, subdirectory: "Runtimes/RTP") != nil
+            guard let root = Bundle.main.resourceURL else { return false }
+            let path = root.appendingPathComponent("Runtimes/RTP/" + variant.rawValue)
+            return FileManager.default.fileExists(atPath: path.path)
         }
     }
 

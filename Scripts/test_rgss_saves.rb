@@ -34,5 +34,10 @@ Dir.mktmpdir do |tmp|
     end
     raise unless MKXPSaveFS.path_for("Data/System.rvdata2") == "Data/System.rvdata2"
   end
+ensure
+  # The real preload prevents Dir.rmdir on the host-owned save root.
+  # Release this temporary root before Dir.mktmpdir cleans up the fixture.
+  ENV.delete("YUME_TEST_SAVES")
+  MKXPSaveFS.instance_variable_set(:@mkxp_save_root_memo, nil) if defined?(MKXPSaveFS)
 end
 puts "RGSS save library checks passed."

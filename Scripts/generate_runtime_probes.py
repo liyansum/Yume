@@ -61,7 +61,7 @@ def marshal(value):
     return b'"' + marshal_size(len(value)) + value
 
 
-RGSS = '''# Yume-owned RGSS 1/2/3 diagnostic. No RPG Maker standard scripts or RTP.
+RGSS = '''# Yume-owned RGSS 1/2/3 diagnostic. No standard scripts or RTP assets included.
 Graphics.frame_rate = 30
 w = Graphics.respond_to?(:width) ? Graphics.width : 640
 h = Graphics.respond_to?(:height) ? Graphics.height : 480
@@ -71,6 +71,13 @@ x = 40
 y = h / 2
 count = 0
 save_file = "Save01.SLOT_EXT"
+begin
+  sample = Bitmap.new("RTP_IMAGE")
+  rtp = "RTP OK " + sample.width.to_s + "x" + sample.height.to_s
+  sample.dispose
+rescue StandardError
+  rtp = "No RTP"
+end
 if File.exist?(save_file)
   count = File.read(save_file).to_i
 end
@@ -82,7 +89,7 @@ loop do
   y -= 4 if Input.press?(Input::UP)
   y += 4 if Input.press?(Input::DOWN)
   x = [[x, 0].max, w - 32].min
-  y = [[y, 80].max, h - 32].min
+  y = [[y, 96].max, h - 32].min
   if Input.trigger?(Input::C)
     count += 1
     File.open(save_file, "wb") { |file| file.write(count.to_s) }
@@ -92,6 +99,7 @@ loop do
   sprite.bitmap.fill_rect(x, y, 32, 32, Color.new(40, 230, 90))
   sprite.bitmap.draw_text(8, 8, w-16, 32, "Yume RGSS probe: hold arrows; Z saves; X exits")
   sprite.bitmap.draw_text(8, 40, w-16, 32, "Saved count: " + count.to_s)
+  sprite.bitmap.draw_text(8, 68, w-16, 28, rtp)
   Graphics.update
 end
 Audio.bgm_stop
@@ -192,6 +200,7 @@ def generate(destination):
     projects = {}
     for generation, extension, dll in ((1, 'rxdata', 'RGSS102E.dll'), (2, 'rvdata', 'RGSS202E.dll'), (3, 'rvdata2', 'RGSS301.dll')):
         source = RGSS.replace("SLOT_EXT", extension)
+        source = source.replace("RTP_IMAGE", "Graphics/Windowskins/001-Blue01" if generation == 1 else "Graphics/System/Window")
         projects['rgss' + str(generation)] = {
             'Game.ini': '[Game]\nLibrary=' + dll + '\nScripts=Data/Scripts.' + extension + '\nTitle=Yume RGSS' + str(generation) + ' probe\nRTP=\n',
             'Data/Scripts.' + extension: b'\x04\x08' + marshal([[1, b'Yume probe', zlib.compress(source.encode())]]),
@@ -232,7 +241,7 @@ def generate(destination):
         manifests.append({'project': name, 'archive': archive.name, 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'files': entries})
     (destination / 'manifest.json').write_text(json.dumps({'schemaVersion':1,'origin':'Yume-owned generated probes','deviceValidated':False,'projects':manifests}, indent=2) + '\n')
     (destination / 'device-results.csv').write_text('build,revision,device,os,project,cold_start,first_frame,input,audio,save_reload,background_resume,stop,next_engine,session_id,notes\n' + '\n'.join(',,,,"'+name+'",,,,,,,,,,' for name in projects) + '\n')
-    (destination / 'README.txt').write_text('Yume diagnostic probes; generated entirely from Yume-owned code.\nImport the individual ZIP files, not the whole output folder.\n\nRGSS1/2/3: moving green square; hold arrows, Z saves count, X exits; quiet repeating tone.\nRenPy7/8: colored quadrants, dialogue, persistent launch counter, optional save/load slot, quiet tone. Fully restart Yume between Python/Ruby sessions.\nONS: colored quadrants; tap alternates with blue; quiet tone.\nKirikiri: colored quadrants; touch/drag draws white marks.\nArtemis: colored quadrants only; no text/audio/save verification.\nFlash AVM1: red/blue background once per second and trace logs; no AVM2/input/save verification.\nWeb host: green square, hold arrows/tap, save button persists counter. It routes via Tyrano or MV/MZ detection but contains no Tyrano or RPG Maker engine. Use your own actual MV/MZ/Tyrano browser exports for engine compatibility.\n\nQuadrants: red/green top; blue/yellow bottom; white edges top/left.\nThese probes have not been device-validated. A pass only establishes the stated host path. Report failures with device-results.csv and Settings diagnostic export, including session ID and source revision.\nLicense: same AGPL-3.0-or-later as the repository. No reference-app binaries, commercial scripts, RTP or fonts are included.\n')
+    (destination / 'README.txt').write_text('Yume diagnostic probes; generated entirely from Yume-owned code.\nImport the individual ZIP files, not the whole output folder.\n\nRGSS1/2/3: moving green square; RTP OK means a standard bitmap loaded; hold arrows, Z saves count, X exits; quiet repeating tone.\nRenPy7/8: colored quadrants, dialogue, persistent launch counter, optional save/load slot, quiet tone. Fully restart Yume between Python/Ruby sessions.\nONS: colored quadrants; tap alternates with blue; quiet tone.\nKirikiri: colored quadrants; touch/drag draws white marks.\nArtemis: colored quadrants only; no text/audio/save verification.\nFlash AVM1: red/blue background once per second and trace logs; no AVM2/input/save verification.\nWeb host: green square, hold arrows/tap, save button persists counter. It routes via Tyrano or MV/MZ detection but contains no Tyrano or RPG Maker engine. Use your own actual MV/MZ/Tyrano browser exports for engine compatibility.\n\nQuadrants: red/green top; blue/yellow bottom; white edges top/left.\nThese probes have not been device-validated. A pass only establishes the stated host path. Report failures with device-results.csv and Settings diagnostic export, including session ID and source revision.\nLicense: same AGPL-3.0-or-later as the repository. No reference-app binaries, commercial scripts, RTP or fonts are included.\n')
     return manifests
 
 

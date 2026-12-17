@@ -53,8 +53,8 @@ struct LibraryView: View {
     private var featured: ImportedGame? {
         guard searchText.isEmpty, filterID == nil else { return nil }
         let games = model.games.filter { $0.compatibilityStatus.permitsLaunch }
-        return games.max { ($0.lastPlayedAt ?? .distantPast) < ($1.lastPlayedAt ?? .distantPast) }
-            .flatMap { $0.lastPlayedAt == nil ? nil : $0 }
+        let recent = games.filter { $0.lastPlayedAt != nil }
+        return recent.max { ($0.lastPlayedAt ?? .distantPast) < ($1.lastPlayedAt ?? .distantPast) }
             ?? games.max { $0.importedAt < $1.importedAt }
     }
 

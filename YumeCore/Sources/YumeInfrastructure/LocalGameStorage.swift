@@ -703,6 +703,33 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
         try fileManager.removeItem(at: root)
     }
 
+    // Older imports could select an outer ZIP wrapper when extension
+    // evidence was recursive. Rebase the working directory without moving
+    // files, changing the game ID or disturbing the bound save library.
+    private func launchRoot(_ manifest: GameManifest, in gameRoot: URL) -> URL {
+        let base = gameRoot.appendingPathComponent(manifest.contentRoot.rawValue, isDirectory: true)
+        let engine = manifest.game.engine.id.rawValue
+        guard ["rgss", "kirikiri", "renpy"].contains(engine) else { return base }
+        let entries = manifest.detection.evidence.filter { $0.kind == .requiredFile }
+        var candidates: Set<String> = []
+        for entry in entries {
+            let path = entry.relativePath.rawValue
+            var parts = path.split(separator: "/").dropLast()
+            if engine == "renpy" {
+                if let game = parts.lastIndex(where: { $0.lowercased() == "game" }) {
+                    parts = parts[..<game]
+                } else if parts.contains(where: { $0.lowercased() == "renpy" }) {
+                    continue
+                }
+            } else if !(entry.detailCode.hasSuffix(".archive") || entry.detailCode == "kirikiri.xp3") {
+                return base
+            }
+            candidates.insert(parts.joined(separator: "/"))
+        }
+        guard candidates.count == 1, let prefix = candidates.first, !prefix.isEmpty else { return base }
+        return base.appendingPathComponent(prefix, isDirectory: true)
+    }
+
     public func contentLocation(for id: GameID) async throws -> GameContentLocation {
         try await prepareStorage()
         let gameRoot = gameRootURL(for: id)
@@ -712,10 +739,7 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
         let ensured = try ensureSaveLibrary(for: gameRoot)
         let manifest = ensured.manifest
 
-        var contentRoot = gameRoot.appendingPathComponent(
-            manifest.contentRoot.rawValue,
-            isDirectory: true
-        ).standardizedFileURL
+        var contentRoot = launchRoot(manifest, in: gameRoot).standardizedFileURL
         // Only desktop RPG Maker exports use `www` as their browser document
         // root. Other engines may legitimately ship an unrelated www/index.html
         // next to their real entry point (notably a SWF); descending for every
@@ -764,10 +788,17 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
                 try Data().write(to: marker, options: .atomic)
             }
         }
-        let runtimeEntryPoint = manifest.detection.evidence.first { evidence in
+        var runtimeEntryPoint = manifest.detection.evidence.first { evidence in
             evidence.kind == .requiredFile
                 && !evidence.relativePath.rawValue.hasSuffix("/")
         }?.relativePath
+        let previous = gameRoot.appendingPathComponent(manifest.contentRoot.rawValue).standardizedFileURL
+        if contentRoot.path.hasPrefix(previous.path + "/"), let entry = runtimeEntryPoint {
+            let prefix = String(contentRoot.path.dropFirst(previous.path.count + 1)) + "/"
+            if entry.rawValue.hasPrefix(prefix) {
+                runtimeEntryPoint = try StorageRelativePath(rawValue: String(entry.rawValue.dropFirst(prefix.count)))
+            }
+        }
         return GameContentLocation(
             game: manifest.game,
             rootURL: contentRoot,
@@ -1166,11 +1197,12 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
             let gameRoot = gameRootURL(for: game.id)
             let manifest = try loadGameManifest(at: gameRoot)
             let original = gameRoot.appendingPathComponent(Self.originalDirectoryName)
-            var dir = gameRoot.appendingPathComponent(manifest.contentRoot.rawValue)
+            var dir = launchRoot(manifest, in: gameRoot)
             // Treat RTP adjacent to the game as local to this import. Never search
             // another game's container, or copy these assets into the shared store.
             while dir.pathComponents.starts(with: original.pathComponents) {
-                if let rtp = try existingChild(named: "RTP", in: dir, expectedDirectory: true),
+                if fileManager.fileExists(atPath: dir.path),
+                   let rtp = try existingChild(named: "RTP", in: dir, expectedDirectory: true),
                    let packages = try? discoverRPGMakerRTPRoots(
                        archiveURL: rtp, extractionRoot: rtp, variantHint: variant
                    ), let root = packages[variant] {

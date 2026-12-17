@@ -897,7 +897,7 @@ class << File
   alias _mkxp_orig_rename rename unless method_defined?(:_mkxp_orig_rename)
   alias _mkxp_orig_new new unless method_defined?(:_mkxp_orig_new)
   alias _mkxp_orig_exist exist? unless method_defined?(:_mkxp_orig_exist)
-  alias _mkxp_orig_exists exists? unless method_defined?(:_mkxp_orig_exists)
+  alias _mkxp_orig_exists _mkxp_orig_exist unless method_defined?(:_mkxp_orig_exists)
   alias _mkxp_orig_file file? unless method_defined?(:_mkxp_orig_file)
   alias _mkxp_orig_directory directory? unless method_defined?(:_mkxp_orig_directory)
   alias _mkxp_orig_size size unless method_defined?(:_mkxp_orig_size)

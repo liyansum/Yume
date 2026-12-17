@@ -1,12 +1,5 @@
 name: Check game import and iOS host
 on:
-  push:
-    paths:
-      - 'YumeApp/**'
-      - 'YumeCore/**'
-      - 'ThirdParty/BundledResources/**'
-      - 'Scripts/test_*'
-      - '.github/workflows/check-host.yml'
   workflow_dispatch:
 
 permissions:

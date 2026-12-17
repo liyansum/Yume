@@ -64,6 +64,19 @@ final class DirectoryGameImportIntegrationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: slot.path))
     }
 
+    func testTyranoWithKAGConfigAndFlashCutsceneDoesNotPrompt() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        try fixture.write("html", to: "release/index.html")
+        try fixture.write("js", to: "release/tyrano/tyrano.js")
+        try fixture.write("config", to: "release/data/system/Config.tjs")
+        try fixture.write("FWS movie", to: "release/data/video/movie.swf")
+        let storage = makeStorage(for: fixture)
+        let service = DirectoryGameImportService(storage: storage, detectors: BuiltInGameDetectors.registry)
+        let game = try await service.importDirectory(at: fixture.sourceRoot)
+        XCTAssertEqual(game.engine.id.rawValue, "tyranoscript")
+    }
+
     func testRPGMakerMZFolderImportsAtomicallyAndPersistsInLibrary() async throws {
         let fixture = try ImportFixture()
         defer { fixture.remove() }

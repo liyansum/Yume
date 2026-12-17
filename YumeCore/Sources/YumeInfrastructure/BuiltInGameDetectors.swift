@@ -79,6 +79,13 @@ public struct SignatureGameDetector: GameDetector, Sendable {
             makeEvidence(for: $0, in: snapshot)
         }
         guard !requiredEvidence.isEmpty else { return nil }
+        // Config.tjs is also part of every TyranoScript export. Its nested
+        // data/system folder alone is not an executable Kirikiri project.
+        if descriptor.id.rawValue == "kirikiri",
+           requiredEvidence.allSatisfy({ $0.detailCode == "kirikiri.config" }),
+           snapshot.rootRelativePath.rawValue.lowercased().hasSuffix("/data/system") {
+            return nil
+        }
 
         let supportingEvidence: [DetectionEvidence] = supporting.compactMap {
             makeEvidence(for: $0, in: snapshot)
@@ -140,7 +147,12 @@ public struct SignatureGameDetector: GameDetector, Sendable {
             }
         }
 
-        let score = min(100, collectedEvidence.reduce(0) { $0 + max(0, $1.score) })
+        var score = min(100, collectedEvidence.reduce(0) { $0 + max(0, $1.score) })
+        if descriptor.id.rawValue == "flash",
+           requiredEvidence.first?.relativePath.rawValue.contains("/") == true {
+            // A nested cutscene should not defeat the host project's bootstrap.
+            score = 35
+        }
         let status: CompatibilityStatus
         if issues.contains(where: { $0.severity == .blocking }) {
             status = .unsupported
