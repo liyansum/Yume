@@ -62,7 +62,7 @@ rustup target add "$rust_target"
 export IPHONEOS_DEPLOYMENT_TARGET=18.0
 export CARGO_TARGET_DIR="$project_root/.native-build/art3m1s/target"
 cargo rustc --manifest-path "$source_root/Cargo.toml" --release \
-    --target "$rust_target" --lib -- --crate-type staticlib
+    --target "$rust_target" --lib --crate-type staticlib
 
 release_root="$CARGO_TARGET_DIR/$rust_target/release"
 built_archive=""
@@ -79,11 +79,11 @@ while IFS= read -r -d '' candidate; do
         break
     fi
 done < <(find "$release_root" -maxdepth 2 -type f \
-    -name 'libart3m1s_core*.a' -size +0c -print0)
+    -name '*.a' -size +0c -print0)
 if [[ -z "$built_archive" ]] || [[ ! -s "$built_archive" ]]; then
     echo "art3m1s static archive with the host FFI was not produced; candidates:" >&2
     find "$release_root" -maxdepth 2 -type f \
-        -name 'libart3m1s_core*.a' -size +0c -print >&2 || true
+        -name '*.a' -size +0c -print >&2 || true
     exit 3
 fi
 mkdir -p "$artifact_root"

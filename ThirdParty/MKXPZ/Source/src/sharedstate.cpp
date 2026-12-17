@@ -20,6 +20,8 @@
 */
 
 #include "sharedstate.h"
+#include <dirent.h>
+#include <strings.h>
 
 #include "util.h"
 #include "filesystem.h"
@@ -139,6 +141,27 @@ struct SharedStatePrivate
 
 		/* Check if a game archive exists */
 		FILE *tmp = fopen(archPath.c_str(), "rb");
+		// Handle renamed exports and Windows casing on a case-sensitive volume.
+		// Never guess between multiple archives of the same generation.
+		if (!tmp) {
+			DIR *dir = opendir(".");
+			if (dir) {
+				std::string match;
+				const std::string suffix = gameArchExt();
+				while (struct dirent *entry = readdir(dir)) {
+					std::string name(entry->d_name);
+					if (name[0] == '.' || name.size() <= suffix.size() ||
+					    strcasecmp(name.c_str() + name.size() - suffix.size(), suffix.c_str())) continue;
+					if (!match.empty()) { match.clear(); break; }
+					match = name;
+				}
+				closedir(dir);
+				if (!match.empty()) {
+					archPath = match;
+					tmp = fopen(archPath.c_str(), "rb");
+				}
+			}
+		}
 		if (tmp)
 		{
 			fileSystem.addPath(archPath.c_str());

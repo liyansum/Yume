@@ -552,6 +552,15 @@ void Config::readGameINI() {
     if (!iniLoaded) {
         Debug() << "No usable game ini found";
     }
+    // Some exports omit the launcher INI or only retain Library/Title.
+    // Yume has already selected the RGSS generation before boot. Leave
+    // custom script paths intact, including those inside encrypted archives.
+    if (game.scripts.empty() && rgssVersion >= 1 && rgssVersion <= 3) {
+        const char *scripts[] = {"", "Data/Scripts.rxdata",
+                                 "Data/Scripts.rvdata", "Data/Scripts.rvdata2"};
+        game.scripts = scripts[rgssVersion];
+        Debug() << "Using standard RGSS scripts:" << game.scripts;
+    }
     
     try {
         game.title = Encoding::convertString(game.title);
