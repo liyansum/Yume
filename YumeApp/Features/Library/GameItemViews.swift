@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 import YumeDomain
 
 struct GameGridItem: View {
@@ -67,56 +68,85 @@ struct GameListItem: View {
     }
 }
 
-private struct GameArtworkView: View {
-    let game: ImportedGame
-    var artworkURL: URL?
-
-    private var hue: Double {
-        let bytes = game.id.rawValue.uuid
-        return Double(bytes.0) / 255
-    }
+// A layered night landscape also serves as a deterministic cover for
+// projects distributed without artwork.
+struct NightSky: View {
+    var seed: Int = 0
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(hue: hue, saturation: 0.28, brightness: 0.34),
-                    Color(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.42, brightness: 0.16)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            if let artworkURL, let image = UIImage(contentsOfFile: artworkURL.path) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "gamecontroller")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.8))
-            }
-
-            VStack {
-                Spacer()
-                HStack {
-                    Text(game.engine.displayName)
-                        .font(.caption2.weight(.semibold))
-                        .lineLimit(1)
-                    Spacer()
-                }
-                .foregroundStyle(.white.opacity(0.88))
-                .padding(8)
-                .background(.black.opacity(0.28))
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        let hue: Double = [0.66, 0.55, 0.75, 0.92, 0.60][seed % 5]
+        LinearGradient(colors: [
+            Color(hue: hue, saturation: 0.68, brightness: 0.26),
+            Color(hue: hue, saturation: 0.55, brightness: 0.72),
+            Color(hue: hue + 0.06, saturation: 0.26, brightness: 0.99)
+        ], startPoint: .top, endPoint: .bottom)
         .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(.white.opacity(0.1), lineWidth: 0.5)
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                for i in 1...44 {
+                    let x = CGFloat((i * 79 + seed) % 101) / 101 * w
+                    let y = CGFloat((i * i * 17 + seed) % 97) / 160 * h
+                    let d: CGFloat = i % 7 == 0 ? 2.4 : 1.1
+                    context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: d, height: d)), with: .color(.white.opacity(0.8)))
+                }
+                let moon = min(h * 0.36, w * 0.28)
+                for i in (0...3).reversed() {
+                    let d = moon * (1 + CGFloat(i) * 0.25)
+                    let rect = CGRect(x: w * 0.73 - d / 2, y: h * 0.37 - d / 2, width: d, height: d)
+                    context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(i == 0 ? 0.94 : 0.065)))
+                }
+                for layer in 0..<3 {
+                    var ridge = Path()
+                    ridge.move(to: CGPoint(x: 0, y: h))
+                    for step in 0...48 {
+                        let u = CGFloat(step) / 48
+                        let phase = u * 8 + CGFloat(layer * 3 + seed)
+                        let mainWave: CGFloat = sin(phase) * 0.105
+                        let wave: CGFloat = mainWave + cos(phase * 2.4) * 0.04 + sin(phase * 7) * 0.015
+                        ridge.addLine(to: CGPoint(x: w * u, y: h * (0.61 + CGFloat(layer) * 0.12 + wave)))
+                    }
+                    ridge.addLine(to: CGPoint(x: w, y: h))
+                    ridge.closeSubpath()
+                    context.fill(ridge, with: .color(Color(hue: hue, saturation: 0.63, brightness: 0.54 - Double(layer) * 0.17)))
+                }
+            }
         }
-        .clipped()
-        .accessibilityHidden(true)
+    }
+}
+
+struct GameArtworkView: View {
+    let game: ImportedGame
+    var artworkURL: URL?
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        NightSky(seed: Int(game.id.rawValue.uuid.0))
+            .overlay {
+                if let thumbnail {
+                    GeometryReader { proxy in
+                        Image(uiImage: thumbnail).resizable().scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .accessibilityHidden(true)
+            .task(id: artworkURL) {
+                thumbnail = nil
+                guard let artworkURL else { return }
+                let result = await Task.detached(priority: .utility) { () -> CGImage? in
+                    guard let source = CGImageSourceCreateWithURL(artworkURL as CFURL, nil) else { return nil }
+                    let options: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceShouldCacheImmediately: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 960
+                    ]
+                    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                }.value
+                if !Task.isCancelled, let result { thumbnail = UIImage(cgImage: result) }
+            }
     }
 }
 

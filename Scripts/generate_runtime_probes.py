@@ -70,7 +70,7 @@ sprite.bitmap = Bitmap.new(w, h)
 x = 40
 y = h / 2
 count = 0
-save_file = System.data_directory + "yume-probe.txt"
+save_file = "Save01.SLOT_EXT"
 if File.exist?(save_file)
   count = File.read(save_file).to_i
 end
@@ -155,7 +155,7 @@ var yumeProbe = new ProbeWindow();
 Debug.message("yume.probe.window-created");
 '''
 
-WEB = '''<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><style>body{margin:0;background:#17233a;color:white;font:18px sans-serif}canvas{width:100%;max-height:70vh;object-fit:contain}button{font:inherit;padding:12px}</style><body><p>Yume Web host probe (routed through Tyrano; no Tyrano/MV/MZ engine included)</p><canvas width="640" height="480" tabindex="0"></canvas><button id="save">Save counter</button><span id="count"></span><script src="tyrano/tyrano.js"></script></body></html>'''
+WEB = '''<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><style>body{margin:0;background:#17233a;color:white;font:18px sans-serif}canvas{width:100%;max-height:70vh;object-fit:contain}button{font:inherit;padding:12px}</style><body><p>Yume Web host probe (no Tyrano/MV/MZ engine included)</p><canvas width="640" height="480" tabindex="0"></canvas><button id="save">Save counter</button><span id="count"></span><script src="tyrano/tyrano.js"></script></body></html>'''
 WEB_SCRIPT = '''// Yume-owned host probe, not a Tyrano implementation.
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),held=new Set();
 let x=50,y=200,count=Number(localStorage.getItem('yume-probe')||0);
@@ -191,10 +191,11 @@ def generate(destination):
     png, tone = bars_png(), tone_wav()
     projects = {}
     for generation, extension, dll in ((1, 'rxdata', 'RGSS102E.dll'), (2, 'rvdata', 'RGSS202E.dll'), (3, 'rvdata2', 'RGSS301.dll')):
+        source = RGSS.replace("SLOT_EXT", extension)
         projects['rgss' + str(generation)] = {
             'Game.ini': '[Game]\nLibrary=' + dll + '\nScripts=Data/Scripts.' + extension + '\nTitle=Yume RGSS' + str(generation) + ' probe\nRTP=\n',
-            'Data/Scripts.' + extension: b'\x04\x08' + marshal([[1, b'Yume probe', zlib.compress(RGSS.encode())]]),
-            'probe-source.rb': RGSS, 'tone.wav': tone,
+            'Data/Scripts.' + extension: b'\x04\x08' + marshal([[1, b'Yume probe', zlib.compress(source.encode())]]),
+            'probe-source.rb': source, 'tone.wav': tone,
         }
     for generation in (7, 8):
         projects['renpy' + str(generation)] = {
@@ -208,6 +209,13 @@ def generate(destination):
         'boot.iet': '*main\n[caption data="Yume Artemis probe"]\n[lyc2 id="1" file="bars.png" alpha="255"]\n[stop]\n', 'bars.png': png}
     projects['flash-avm1'] = {'probe.swf': flash_movie()}
     projects['web-host'] = {'index.html': WEB, 'tyrano/tyrano.js': WEB_SCRIPT}
+    # Browser routing probes only. Do not bundle proprietary MV/MZ scripts.
+    for label, core, prefix in [('mv', 'rpg_core.js', 'www/'), ('mz', 'rmmz_core.js', '')]:
+        projects['web-' + label] = {
+            prefix + 'index.html': WEB.replace('tyrano/tyrano.js', 'js/' + core),
+            prefix + 'js/' + core: WEB_SCRIPT,
+            prefix + 'data/System.json': '{"gameTitle":"Yume web probe"}',
+        }
     manifests = []
     for name, files in projects.items():
         entries = []
@@ -224,7 +232,7 @@ def generate(destination):
         manifests.append({'project': name, 'archive': archive.name, 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'files': entries})
     (destination / 'manifest.json').write_text(json.dumps({'schemaVersion':1,'origin':'Yume-owned generated probes','deviceValidated':False,'projects':manifests}, indent=2) + '\n')
     (destination / 'device-results.csv').write_text('build,revision,device,os,project,cold_start,first_frame,input,audio,save_reload,background_resume,stop,next_engine,session_id,notes\n' + '\n'.join(',,,,"'+name+'",,,,,,,,,,' for name in projects) + '\n')
-    (destination / 'README.txt').write_text('Yume diagnostic probes; generated entirely from Yume-owned code.\nImport the individual ZIP files, not the whole output folder.\n\nRGSS1/2/3: moving green square; hold arrows, Z saves count, X exits; quiet repeating tone.\nRenPy7/8: colored quadrants, dialogue, persistent launch counter, optional save/load slot, quiet tone. Fully restart Yume between Python/Ruby sessions.\nONS: colored quadrants; tap alternates with blue; quiet tone.\nKirikiri: colored quadrants; touch/drag draws white marks.\nArtemis: colored quadrants only; no text/audio/save verification.\nFlash AVM1: red/blue background once per second and trace logs; no AVM2/input/save verification.\nWeb host: green square, hold arrows/tap, save button persists counter. It routes via Tyrano detection but contains no Tyrano or RPG Maker engine. Use your own actual MV/MZ/Tyrano browser exports for engine compatibility.\n\nQuadrants: red/green top; blue/yellow bottom; white edges top/left.\nThese probes have not been device-validated. A pass only establishes the stated host path. Report failures with device-results.csv and Settings diagnostic export, including session ID and source revision.\nLicense: same AGPL-3.0-or-later as the repository. No reference-app binaries, commercial scripts, RTP or fonts are included.\n')
+    (destination / 'README.txt').write_text('Yume diagnostic probes; generated entirely from Yume-owned code.\nImport the individual ZIP files, not the whole output folder.\n\nRGSS1/2/3: moving green square; hold arrows, Z saves count, X exits; quiet repeating tone.\nRenPy7/8: colored quadrants, dialogue, persistent launch counter, optional save/load slot, quiet tone. Fully restart Yume between Python/Ruby sessions.\nONS: colored quadrants; tap alternates with blue; quiet tone.\nKirikiri: colored quadrants; touch/drag draws white marks.\nArtemis: colored quadrants only; no text/audio/save verification.\nFlash AVM1: red/blue background once per second and trace logs; no AVM2/input/save verification.\nWeb host: green square, hold arrows/tap, save button persists counter. It routes via Tyrano or MV/MZ detection but contains no Tyrano or RPG Maker engine. Use your own actual MV/MZ/Tyrano browser exports for engine compatibility.\n\nQuadrants: red/green top; blue/yellow bottom; white edges top/left.\nThese probes have not been device-validated. A pass only establishes the stated host path. Report failures with device-results.csv and Settings diagnostic export, including session ID and source revision.\nLicense: same AGPL-3.0-or-later as the repository. No reference-app binaries, commercial scripts, RTP or fonts are included.\n')
     return manifests
 
 

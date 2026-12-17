@@ -15,7 +15,7 @@ final class GameLaunchAdapterTests: XCTestCase {
     func testHostedRuntimesDeclareUpstreamAndRTPTNeeds() {
         let rgss = GameLaunchAdapters.plan(for: makeGame(engineID: "rgss"))
         XCTAssertEqual(rgss.kind, .hostedRuntime(runtimeIdentifier: "mkxp-z"))
-        XCTAssertTrue(rgss.requiresUserRTP)
+        XCTAssertFalse(rgss.requiresUserRTP)
 
         for engineID in ["onscripter", "kirikiri", "renpy"] {
             let plan = GameLaunchAdapters.plan(for: makeGame(engineID: engineID))

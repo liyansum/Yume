@@ -73,6 +73,13 @@ final class PlaySessionCoordinatorTests: XCTestCase {
         }
     }
 
+    func testOptionalPluginWarningAllowsKirikiriStart() async throws {
+        var game = makeGame(engineID: "kirikiri")
+        game.compatibilityStatus = .partiallyCompatible
+        let session = try await makeCoordinator(games: [game]).start(gameID: game.id)
+        XCTAssertEqual(session.content.game.id, game.id)
+    }
+
     func testStopReleasesExclusiveSlot() async throws {
         let first = makeGame(engineID: "rpg-maker-mz")
         let second = makeGame(engineID: "rpg-maker-mv")
@@ -189,6 +196,7 @@ private func makeCoordinator(
         library: FakeGameLibrary(games: allGames),
         contentProvider: FakeContentProvider(locations: locations),
         catalog: GameEngineCatalog(detectors: [
+            CatalogFixtureDetector(id: "kirikiri", runtimeAvailable: true),
             CatalogFixtureDetector(id: "rpg-maker-mz", runtimeAvailable: true),
             CatalogFixtureDetector(id: "rpg-maker-mv", runtimeAvailable: true),
             CatalogFixtureDetector(id: "renpy")

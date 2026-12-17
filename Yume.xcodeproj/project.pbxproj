@@ -349,7 +349,7 @@
 					"$(SRCROOT)/ThirdParty/MKXPZ/Artifacts/engine/$(PLATFORM_NAME)/lib",
 				);
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(SRCROOT)/ThirdParty/Art3m1s/Artifacts/$(PLATFORM_NAME)/libart3m1s_core.a",
@@ -463,7 +463,7 @@
 					"$(SRCROOT)/ThirdParty/MKXPZ/Artifacts/engine/$(PLATFORM_NAME)/lib",
 				);
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(SRCROOT)/ThirdParty/Art3m1s/Artifacts/$(PLATFORM_NAME)/libart3m1s_core.a",

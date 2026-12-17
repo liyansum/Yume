@@ -1139,9 +1139,11 @@ final class AppModel {
     static func firstArtwork(in root: URL) -> URL? {
         let names = [
             "Game.png", "Game.jpg", "Title.png", "title.png", "cover.png",
-            "poster.png", "icon.png", "icon/icon.png", "www/icon/icon.png",
+            "poster.png", "game/gui/main_menu.png", "gui/main_menu.png",
+            "game/gui/main_menu.jpg", "gui/main_menu.jpg", "data/bgimage/title.jpg",
             "Graphics/Title.png", "Graphics/Titles/title.png",
-            "img/system/Window.png", "gui/window_icon.png"
+            "img/titles1/Title.png", "Graphics/Titles1/Title.png",
+            "icon.png", "icon/icon.png", "www/icon/icon.png", "gui/window_icon.png"
         ]
         for name in names {
             let url = root.appendingPathComponent(name)

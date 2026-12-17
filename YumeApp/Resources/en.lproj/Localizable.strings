@@ -211,7 +211,7 @@
 
 "settings.rtp" = "Runtime Packages (RTP)";
 "rtp.title" = "Runtime packages";
-"rtp.message" = "Import RPG Maker RTP ZIPs you legally hold. One archive may contain XP/app, XP/sys, VX/app and VXAce/app; Yume detects and stores all three generations separately.";
+"rtp.message" = "Yume automatically mounts matching resources. Import a ZIP only to supply missing assets.";
 "rtp.empty.title" = "No runtime packages";
 "rtp.empty.message" = "Games that depend on standard assets need a locally imported runtime package.";
 "rtp.import.action" = "Import Package";
@@ -273,3 +273,17 @@
 "storage.saves.delete.bound.message" = "This library is bound to a game. The game will receive a new empty library after deletion. This cannot be undone.";
 "storage.operation.error.title" = "Storage Operation Failed";
 "storage.operation.error.message" = "The storage operation could not be completed. See App Logs for the detailed error.";
+"library.welcome" = "Import your first game";
+"library.newGame" = "PLAY NOW";
+"library.recent" = "LAST PLAYED";
+"library.allGames" = "All games";
+"rtp.embedded" = "Included in this build";
+"controls.scale" = "Button size";
+"controls.opacity" = "Opacity";
+"controls.history" = "Roll back";
+"controls.skip" = "Hold to skip";
+"controls.prev" = "Previous page";
+"controls.next" = "Next page";
+"controls.dash" = "Hold to run";
+"controls.direction" = "Movement";
+"player.exit.confirm" = "Exit this game? Unsaved progress may be lost.";

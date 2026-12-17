@@ -65,7 +65,7 @@ public actor PlaySessionCoordinator {
         guard let game = try await library.game(id: gameID) else {
             throw PlaySessionError.gameNotFound
         }
-        guard game.compatibilityStatus == .runnable else {
+        guard game.compatibilityStatus.permitsLaunch else {
             throw PlaySessionError.gameNotRunnable(gameID)
         }
         guard catalog.canHostRuntime(for: game.engine.id) else {

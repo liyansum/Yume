@@ -8,6 +8,7 @@ struct GameDetailView: View {
     let model: AppModel
 
     @Environment(\.dismiss) private var dismiss
+    @State private var artworkURL: URL?
     @State private var removalBreakdown: GameStorageBreakdown?
     @State private var removalPolicy = GameRemovalPolicy.preserveSaves
     @State private var presentsSaveImporter = false
@@ -24,16 +25,36 @@ struct GameDetailView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(game.engine.displayName)
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
-                    Text(game.installedByteCount, format: .byteCount(style: .file))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
+                GameArtworkView(game: game, artworkURL: artworkURL)
+                    .frame(height: 185)
+                    .overlay(alignment: .bottomLeading) {
+                        HStack {
+                            Text(game.engine.displayName).bold()
+                            Spacer()
+                            Text(game.installedByteCount, format: .byteCount(style: .file))
+                        }
+                        .font(.subheadline).foregroundStyle(.white).padding(16)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
             }
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+
+            Section {
+                Button {
+                    Task { await model.launch(game) }
+                } label: {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Label("game.play", systemImage: "play.fill")
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!game.compatibilityStatus.permitsLaunch)
+            }
+            .listRowBackground(Color.clear)
 
             Section("game.compatibility.title") {
                 LabeledContent("game.compatibility.engine", value: game.engine.compatibilityVersion)
@@ -57,22 +78,6 @@ struct GameDetailView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-
-            Section {
-                Button {
-                    Task { await model.launch(game) }
-                } label: {
-                    HStack {
-                        Spacer(minLength: 0)
-                        Label("game.play", systemImage: "play.fill")
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(game.compatibilityStatus != .runnable)
-            }
-            .listRowBackground(Color.clear)
 
             Section("game.saves.title") {
                 if let currentSaveLibrary {
@@ -126,6 +131,7 @@ struct GameDetailView: View {
         .navigationTitle(game.title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            artworkURL = await model.artworkURL(for: game)
             currentSaveLibrary = await model.saveLibrary(for: game)
             if game.engine.id.rawValue == "renpy" {
                 renpyBand = GameRuntimePreferences.renpyBand(for: game.id)

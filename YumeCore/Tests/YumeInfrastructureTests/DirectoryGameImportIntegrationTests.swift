@@ -15,6 +15,55 @@ final class DirectoryGameImportIntegrationTests: XCTestCase {
         }
     }
 
+    func testNestedArchiveRootsAndOptionalRuntime() async throws {
+        for (path, data, engine) in [
+            ("Game.rgss3a", "RGSSAD\0\u{3}sample archive", "rgss"),
+            ("story.xp3", "XP3\r\n \n\u{1a}sample archive", "kirikiri"),
+            ("Game/Story.rpa", "RPA-3.0 sample archive", "renpy")
+        ] {
+            let fixture = try ImportFixture()
+            defer { fixture.remove() }
+            try fixture.write(data, to: "Outer/Project/" + path)
+            try fixture.write("extra", to: "__MACOSX/._other.rpy")
+            if engine == "rgss" {
+                try fixture.write("asset", to: "Outer/RTP/VXAce/app/Graphics/Tilesets/A.png")
+                try fixture.write("asset", to: "Outer/RTP/XP/app/Graphics/Tilesets/B.png")
+            } else if engine == "renpy" {
+                try fixture.write("sdk", to: "Outer/Project/renpy/common/00start.rpy")
+            }
+            let storage = makeStorage(for: fixture)
+            let service = DirectoryGameImportService(storage: storage, detectors: BuiltInGameDetectors.registry)
+            let game = try await service.importDirectory(at: fixture.sourceRoot)
+            XCTAssertEqual(game.engine.id.rawValue, engine)
+            let content = try await storage.contentLocation(for: game.id)
+            XCTAssertEqual(content.rootURL.lastPathComponent, "Project")
+            if engine == "rgss" {
+                let roots = try await storage.rtpMountRoots(for: game)
+                XCTAssertTrue(roots.first?.path.hasSuffix("/VXAce/app") == true)
+                XCTAssertFalse(roots.contains { $0.path.contains("/XP/") })
+            }
+        }
+    }
+
+    func testRGSSImportedSaveIsSeededOnlyOnce() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        try fixture.makePackagedVXAceGame()
+        try fixture.write("initial", to: "Save01.rvdata2")
+        let storage = makeStorage(for: fixture)
+        let service = DirectoryGameImportService(storage: storage, detectors: BuiltInGameDetectors.registry)
+        let game = try await service.importDirectory(at: fixture.sourceRoot)
+        let location = try await storage.contentLocation(for: game.id)
+        let slot = location.saveRootURL.appendingPathComponent("Save01.rvdata2")
+        XCTAssertEqual(try Data(contentsOf: slot), Data("initial".utf8))
+        try Data("new".utf8).write(to: slot)
+        _ = try await storage.contentLocation(for: game.id)
+        XCTAssertEqual(try Data(contentsOf: slot), Data("new".utf8))
+        try FileManager.default.removeItem(at: slot)
+        _ = try await storage.contentLocation(for: game.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: slot.path))
+    }
+
     func testRPGMakerMZFolderImportsAtomicallyAndPersistsInLibrary() async throws {
         let fixture = try ImportFixture()
         defer { fixture.remove() }

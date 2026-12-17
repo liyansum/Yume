@@ -54,6 +54,8 @@ public enum CompatibilityStatus: String, Codable, CaseIterable, Hashable, Sendab
     case partiallyCompatible
     case unsupported
     case notEvaluated
+
+    public var permitsLaunch: Bool { self == .runnable || self == .partiallyCompatible }
 }
 
 public struct ImportedGame: Codable, Hashable, Sendable, Identifiable {

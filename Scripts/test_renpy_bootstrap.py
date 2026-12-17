@@ -10,6 +10,16 @@ from unittest.mock import patch
 root = Path(__file__).resolve().parent.parent
 for band in ("Modern", "Legacy"):
     source = (root / f"ThirdParty/BundledResources/Runtimes/RenPy{band}/base/main.py").read_text()
+    paths = source[source.index("def path_to_gamedir("):]
+    paths = paths[:paths.index("\ndef ", 1)]
+    scope = {"os": os}
+    exec(compile(paths, f"{band}-game-path", "exec"), scope)
+    with tempfile.TemporaryDirectory() as temp_root:
+        project = Path(temp_root) / "Nested" / "Project"
+        actual = project / "Game"
+        actual.mkdir(parents=True)
+        with patch.dict(os.environ, {"YUME_RENPY_CONTENT": str(actual), "YUME_RENPY_GAMEDIR": str(project)}):
+            assert scope["path_to_gamedir"](temp_root, "main") == str(actual)
     hook = source[source.index("    _yume_original_import_all ="):source.index('    _yume_log("bootstrap.call.begin"')]
     with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"RENPY_LOGDIR": directory}):
         calls = []

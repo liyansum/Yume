@@ -21,7 +21,7 @@ final class RuntimeProbeImportTests: XCTestCase, @unchecked Sendable {
         let expected = ["rgss1": "rgss", "rgss2": "rgss", "rgss3": "rgss",
                         "renpy7": "renpy", "renpy8": "renpy", "onscripter": "onscripter",
                         "kirikiri": "kirikiri", "artemis": "artemis", "flash-avm1": "flash",
-                        "web-host": "tyranoscript"]
+                        "web-mv": "rpg-maker-mv", "web-mz": "rpg-maker-mz", "web-host": "tyranoscript"]
         for (project, engine) in expected.sorted(by: { $0.key < $1.key }) {
             let imported = try await service.importZIP(at: probes.appendingPathComponent(project + ".zip"))
             XCTAssertEqual(imported.engine.id.rawValue, engine, project)
@@ -34,7 +34,7 @@ final class RuntimeProbeImportTests: XCTestCase, @unchecked Sendable {
                 XCTAssertEqual(swf.frameCount, 2)
                 XCTAssertEqual(swf.frameRateRaw, 256)
             }
-            if project == "web-host" { XCTAssertEqual(location.webEntryPoint?.rawValue, "index.html") }
+            if project.hasPrefix("web-") { XCTAssertEqual(location.webEntryPoint?.rawValue, "index.html") }
         }
         let games = try await storage.allGames()
         XCTAssertEqual(games.count, expected.count)

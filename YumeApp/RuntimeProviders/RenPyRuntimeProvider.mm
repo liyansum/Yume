@@ -351,7 +351,11 @@ static int RenPyGenerationFromVersionFile(NSString *path) {
     NSString *value = [[NSString alloc] initWithData:data
                                              encoding:NSUTF8StringEncoding];
     if (value == nil) return -1;
-    NSString *lower = value.lowercaseString;
+    NSString *lower = [value.lowercaseString stringByTrimmingCharactersInSet:
+        [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    // script_version.txt can contain just the version, without Python syntax.
+    if ([lower hasPrefix:@"8."]) return 1;
+    if ([lower hasPrefix:@"7."] || [lower hasPrefix:@"6."]) return 0;
     if ([lower containsString:@"version = u'8."] ||
         [lower containsString:@"version = u\"8."] ||
         [lower containsString:@"version = '8."] ||
@@ -806,8 +810,15 @@ static int32_t RenPyStart(void *opaque) {
 
     SetRenPyEnvironment(session, "RENPY_PATH_TO_SAVES", session->saveRoot.c_str());
     SetRenPyEnvironment(session, "RENPY_LOGDIR", session->logRoot.c_str());
-    SetRenPyEnvironment(session, "RENPY_SEARCHPATH", session->contentRoot.c_str());
-    SetRenPyEnvironment(session, "YUME_RENPY_GAMEDIR", session->contentRoot.c_str());
+    NSString *project = [NSString stringWithUTF8String:session->contentRoot.c_str()];
+    NSString *game = ExistingRenPyPath(project, @"game");
+    BOOL directory = NO;
+    if (!game || ![fileManager fileExistsAtPath:game isDirectory:&directory] || !directory)
+        game = project;
+    // Exclude desktop launcher files and the bundled desktop SDK from the search path.
+    SetRenPyEnvironment(session, "RENPY_SEARCHPATH", game.fileSystemRepresentation);
+    SetRenPyEnvironment(session, "YUME_RENPY_GAMEDIR", project.fileSystemRepresentation);
+    SetRenPyEnvironment(session, "YUME_RENPY_CONTENT", game.fileSystemRepresentation);
     SetRenPyEnvironment(session, "RENPY_LOG_TO_STDOUT", "1");
     // These are the MetalANGLE renderer identifiers exported by the staged
     // iOS runtimes. Modern Ren'Py exposes "angle"; the legacy runtime also

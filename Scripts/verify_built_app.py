@@ -24,7 +24,8 @@ def verify(read, expected_revision, expected_build=None):
     if (magic, cpu, filetype) != (0xfeedfacf, 0x100000c, 2):
         raise ValueError('Expected a thin arm64 Mach-O executable')
     for resource in ('WebRuntimeSupport.js', 'Runtimes/RenPyModern/base/main.py',
-                     'Runtimes/RenPyLegacy/base/main.py', 'Runtimes/Ruffle/index.html'):
+                     'Runtimes/RenPyLegacy/base/main.py', 'Runtimes/Ruffle/index.html',
+                     'Assets.bundle/Preload/windows_fs.rb', 'Assets.bundle/Postload/rgss_plugin_stubs.rb'):
         source = ROOT / ('YumeApp/Resources' if resource == 'WebRuntimeSupport.js' else 'ThirdParty/BundledResources') / resource
         if read(resource) != source.read_bytes():
             raise ValueError('Missing/stale runtime resource: ' + resource)

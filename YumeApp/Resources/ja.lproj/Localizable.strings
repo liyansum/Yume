@@ -211,7 +211,7 @@
 
 "settings.rtp" = "ランタイムパッケージ（RTP）";
 "rtp.title" = "ランタイムパッケージ";
-"rtp.message" = "合法的に所有する RPG Maker RTP ZIP を取り込みます。1つのアーカイブに XP/app、XP/sys、VX/app、VXAce/app を含めることができ、Yume が3世代を自動判別して個別に保存します。";
+"rtp.message" = "対応する素材を自動的に読み込みます。不足時のみ ZIP を追加してください。";
 "rtp.empty.title" = "パッケージがありません";
 "rtp.empty.message" = "標準アセットに依存するゲームには、ローカルに取り込んだランタイムパッケージが必要です。";
 "rtp.import.action" = "パッケージを取り込む";
@@ -273,3 +273,17 @@
 "storage.saves.delete.bound.message" = "このセーブはゲームで使用中です。削除後、ゲームには新しい空のセーブが作成されます。この操作は取り消せません。";
 "storage.operation.error.title" = "ストレージ操作に失敗しました";
 "storage.operation.error.message" = "ストレージ操作を完了できませんでした。App ログで詳細を確認してください。";
+"library.welcome" = "最初のゲームを追加";
+"library.newGame" = "今すぐプレイ";
+"library.recent" = "最近プレイしたゲーム";
+"library.allGames" = "すべて";
+"rtp.embedded" = "内蔵素材";
+"controls.scale" = "ボタンサイズ";
+"controls.opacity" = "不透明度";
+"controls.history" = "巻き戻し";
+"controls.skip" = "長押しでスキップ";
+"controls.prev" = "前のページ";
+"controls.next" = "次のページ";
+"controls.dash" = "長押しでダッシュ";
+"controls.direction" = "移動";
+"player.exit.confirm" = "終了しますか？未保存の進行状況は失われる場合があります。";

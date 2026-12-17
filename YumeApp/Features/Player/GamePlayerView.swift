@@ -14,7 +14,11 @@ struct GamePlayerView: View {
 
     @State private var loadFailed = false
     @State private var restartRequired = false
-    @State private var inputCommand: WebInputCommand?
+    @State private var controls = PlayerInput()
+    @State private var confirmExit = false
+    @State private var failureDetail = ""
+    @AppStorage("controls.opacity") private var opacity = 0.78
+    @AppStorage("controls.scale") private var scale = 1.0
     @AppStorage("controls.virtual.enabled") private var virtualControlsEnabled = true
     @AppStorage("controls.haptics.enabled") private var hapticsEnabled = true
 
@@ -24,16 +28,6 @@ struct GamePlayerView: View {
 
             playerContent
                 .ignoresSafeArea()
-
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .padding(12)
-                    .background(.ultraThinMaterial, in: Circle())
-            }
-            .foregroundStyle(.primary)
-            .padding()
-            .accessibilityLabel(Text("player.close"))
 
             if loadFailed {
                 ContentUnavailableView(
@@ -46,12 +40,63 @@ struct GamePlayerView: View {
             }
 
             if showsVirtualControls {
-                GameVirtualControls { keyCode, pressed in
-                    inputCommand = WebInputCommand(keyCode: keyCode, pressed: pressed)
-                    if pressed && hapticsEnabled {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    }
+                GameVirtualControls(engine: session.content.game.engine.id.rawValue, scale: scale) { key, down in
+                    controls.set(key, down)
+                    if down && hapticsEnabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                 }
+                .opacity(opacity)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 0) {
+                if !loadFailed {
+                    Button {
+                        controls.release()
+                        virtualControlsEnabled.toggle()
+                    } label: {
+                        Image(systemName: virtualControlsEnabled ? "gamecontroller.fill" : "gamecontroller")
+                            .frame(width: 46, height: 44)
+                    }
+                    .accessibilityLabel("controls.virtual")
+                    Menu {
+                        Picker("controls.scale", selection: $scale) {
+                            Text("85%").tag(0.85)
+                            Text("100%").tag(1.0)
+                            Text("115%").tag(1.15)
+                        }
+                        Picker("controls.opacity", selection: $opacity) {
+                            Text("45%").tag(0.45)
+                            Text("78%").tag(0.78)
+                            Text("100%").tag(1.0)
+                        }
+                        Toggle("controls.haptics", isOn: $hapticsEnabled)
+                    } label: {
+                        Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("controls.input.title")
+                }
+                Button {
+                    controls.release()
+                    if loadFailed { onClose() } else { confirmExit = true }
+                } label: {
+                    Image(systemName: "xmark").frame(width: 46, height: 44)
+                }
+                .accessibilityLabel("player.close")
+                .confirmationDialog("player.exit.confirm", isPresented: $confirmExit, titleVisibility: .visible) {
+                    Button("player.close", role: .destructive, action: onClose)
+                    Button("common.cancel", role: .cancel) {}
+                }
+            }
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .background(.black.opacity(0.54), in: Capsule())
+            .padding(8)
+        }
+        .onChange(of: suspended) { _, paused in if paused { controls.release() } }
+        .overlay(alignment: .bottom) {
+            if loadFailed && !failureDetail.isEmpty {
+                Text(failureDetail).font(.caption.monospaced()).foregroundStyle(.white)
+                    .lineLimit(4).padding().textSelection(.enabled)
             }
         }
         .overlay(alignment: .bottom) {
@@ -99,6 +144,12 @@ struct GamePlayerView: View {
         if metadata["requiresRestart"] == "true" || metadata["code"] == "runtime.stop-timeout" {
             restartRequired = true
         }
+        if isError {
+            let detail = metadata["code"] ?? metadata["error"] ?? message
+            Task { @MainActor in
+                if failureDetail.isEmpty || message == "native.failed" { failureDetail = String(detail.prefix(300)) }
+            }
+        }
         onLog(message, isError, metadata)
     }
 
@@ -110,7 +161,7 @@ struct GamePlayerView: View {
                     location: session.content,
                     mode: .game,
                     suspended: suspended,
-                    inputCommand: inputCommand,
+                    controls: controls,
                     onLog: recordRuntimeLog,
                     loadFailed: $loadFailed
             )
@@ -122,7 +173,7 @@ struct GamePlayerView: View {
                     location: session.content,
                     mode: .ruffle(runtimeRoot: runtimeRoot, movie: movie),
                     suspended: suspended,
-                    inputCommand: inputCommand,
+                    controls: controls,
                     onLog: recordRuntimeLog,
                     loadFailed: $loadFailed
                 )
@@ -134,7 +185,7 @@ struct GamePlayerView: View {
                 playSession: session,
                 runtimeIdentifier: runtimeIdentifier,
                 suspended: suspended,
-                inputCommand: inputCommand,
+                controls: controls,
                 onLog: recordRuntimeLog,
                 loadFailed: $loadFailed
             )
@@ -164,7 +215,7 @@ private struct RestrictedWebGameView: UIViewRepresentable {
     let location: GameContentLocation
     let mode: WebPlayerMode
     let suspended: Bool
-    let inputCommand: WebInputCommand?
+    let controls: PlayerInput
     let onLog: (_ message: String, _ isError: Bool, _ metadata: [String: String]) -> Void
     @Binding var loadFailed: Bool
 
@@ -206,6 +257,11 @@ private struct RestrictedWebGameView: UIViewRepresentable {
         configuration.userContentController.addUserScript(diagnosticsBridge.bootstrapScript(engineID: location.game.engine.id.rawValue))
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        controls.output = { [weak webView, weak coordinator = context.coordinator] key, pressed in
+            guard let webView, let coordinator, !coordinator.isSuspended || !pressed else { return }
+            let script = "window.__yumeSetKey?.(\(key), \(pressed ? "true" : "false"));"
+            coordinator.sendInput(script, keyCode: key, webView: webView)
+        }
         webView.isOpaque = false
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
@@ -235,10 +291,6 @@ private struct RestrictedWebGameView: UIViewRepresentable {
             webView.evaluateJavaScript(Self.lifecycleScript(suspended: suspended))
         }
 
-        guard let inputCommand, context.coordinator.lastInputCommandID != inputCommand.id else { return }
-        context.coordinator.lastInputCommandID = inputCommand.id
-        let script = "window.__yumeSetKey?.(\(inputCommand.keyCode), \(inputCommand.pressed ? "true" : "false"));"
-        context.coordinator.sendInput(script, keyCode: inputCommand.keyCode, webView: webView)
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
@@ -259,7 +311,6 @@ private struct RestrictedWebGameView: UIViewRepresentable {
         private var allowedOrigin: String?
         private var runtimeRoutePrefix: String?
         private weak var hostedWebView: WKWebView?
-        var lastInputCommandID: UUID?
         var isSuspended = false
 
         init(
@@ -659,7 +710,7 @@ private struct NativeRuntimePlayerView: UIViewRepresentable {
     let playSession: GamePlaySession
     let runtimeIdentifier: String
     let suspended: Bool
-    let inputCommand: WebInputCommand?
+    let controls: PlayerInput
     let onLog: (_ message: String, _ isError: Bool, _ metadata: [String: String]) -> Void
     @Binding var loadFailed: Bool
 
@@ -697,6 +748,9 @@ private struct NativeRuntimePlayerView: UIViewRepresentable {
                 )
             )
             context.coordinator.install(runtime: runtime, in: container)
+            controls.output = { [weak coordinator = context.coordinator] key, pressed in
+                if let action = PlayerInput.action(key) { coordinator?.sendButton(action, pressed: pressed) }
+            }
         } catch {
             onLog(
                 "native.create-failed",
@@ -717,12 +771,6 @@ private struct NativeRuntimePlayerView: UIViewRepresentable {
 
     func updateUIView(_ view: UIView, context: Context) {
         context.coordinator.setSuspended(suspended)
-        guard let inputCommand,
-              context.coordinator.lastInputCommandID != inputCommand.id,
-              let action = inputCommand.nativeAction
-        else { return }
-        context.coordinator.lastInputCommandID = inputCommand.id
-        context.coordinator.sendButton(action, pressed: inputCommand.pressed)
     }
 
     static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
@@ -742,7 +790,6 @@ private struct NativeRuntimePlayerView: UIViewRepresentable {
         private var isSuspended = false
         private var receivedFirstFrame = false
         private let baseMetadata: [String: String]
-        var lastInputCommandID: UUID?
 
         init(
             loadFailed: Binding<Bool>,
@@ -918,19 +965,54 @@ private struct NativeRuntimePlayerView: UIViewRepresentable {
     }
 }
 
-private struct WebInputCommand: Equatable {
-    let id = UUID()
-    let keyCode: Int
-    let pressed: Bool
+// A state slot loses transitions when SwiftUI coalesces updates (notably
+// diagonals). Deliver each edge directly and hold short taps for a poll.
+@MainActor
+private final class PlayerInput {
+    var output: ((Int, Bool) -> Void)?
+    private var held: [Int: CFTimeInterval] = [:]
+    private var pending: [Int: Task<Void, Never>] = [:]
 
-    var nativeAction: EngineInputAction? {
-        switch keyCode {
+    func set(_ key: Int, _ pressed: Bool) {
+        pending.removeValue(forKey: key)?.cancel()
+        if pressed {
+            if held[key] == nil { output?(key, true) }
+            held[key] = CACurrentMediaTime()
+        } else if let start = held[key] {
+            let delay = max(0, 0.060 - (CACurrentMediaTime() - start))
+            if delay == 0 || (37...40).contains(key) {
+                lift(key)
+            } else {
+                pending[key] = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(delay))
+                    if !Task.isCancelled { self?.lift(key) }
+                }
+            }
+        }
+    }
+
+    private func lift(_ key: Int) {
+        pending.removeValue(forKey: key)
+        if held.removeValue(forKey: key) != nil { output?(key, false) }
+    }
+
+    func release() {
+        for task in pending.values { task.cancel() }
+        for key in Array(held.keys) { lift(key) }
+    }
+
+    static func action(_ key: Int) -> EngineInputAction? {
+        switch key {
         case 38: .up
         case 40: .down
         case 37: .left
         case 39: .right
-        case 90: .confirm
-        case 88: .cancel
+        case 90, 13: .confirm
+        case 88, 27: .cancel
+        case 16, 17: .fastForward
+        case 81, 33: .pageUp
+        case 87, 34: .pageDown
+        case 32: .menu
         default: nil
         }
     }
@@ -982,74 +1064,144 @@ private final class WebDiagnosticsBridge: NSObject, WKScriptMessageHandler {
 }
 
 private struct GameVirtualControls: View {
+    let engine: String
+    let scale: Double
     let send: (Int, Bool) -> Void
 
+    private var novel: Bool {
+        ["renpy", "kirikiri", "onscripter", "tyranoscript", "artemis"].contains(engine)
+    }
+
     var body: some View {
-        VStack {
-            Spacer().allowsHitTesting(false)
-            HStack(alignment: .bottom) {
-                directionalPad
-                Spacer().allowsHitTesting(false)
-                HStack(spacing: 14) {
-                    controlButton("xmark", keyCode: 88, accessibilityKey: "controls.cancel")
-                    controlButton("checkmark", keyCode: 90, accessibilityKey: "controls.confirm")
+        GeometryReader { proxy in
+            let unit = min(CGFloat(scale), proxy.size.width / 344, proxy.size.height / 232)
+            VStack {
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom, spacing: 4) {
+                    if novel {
+                        HStack(spacing: 8) {
+                            key("arrow.uturn.backward", 33, "controls.history", 48 * unit)
+                            key("forward.fill", 17, "controls.skip", 48 * unit)
+                        }
+                    } else {
+                        DirectionDisc(size: 148 * unit, send: send)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 9) {
+                        if !novel {
+                            HStack(spacing: 5) {
+                                key("chevron.left.2", 81, "controls.prev", 44 * unit)
+                                key("chevron.right.2", 87, "controls.next", 44 * unit)
+                                key("figure.run", 16, "controls.dash", 44 * unit)
+                            }
+                        }
+                        HStack(alignment: .bottom, spacing: 9) {
+                            key("xmark", novel ? 27 : 88, "controls.cancel", 54 * unit)
+                            key("checkmark", novel ? 13 : 90, "controls.confirm", 66 * unit)
+                                .padding(.bottom, novel ? 0 : 16 * unit)
+                        }
+                    }
                 }
+                .padding(.horizontal, 14 * unit)
+                .padding(.bottom, 10)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 28)
-        }
-        .allowsHitTesting(true)
-    }
-
-    private var directionalPad: some View {
-        VStack(spacing: 2) {
-            controlButton("chevron.up", keyCode: 38, accessibilityKey: "controls.up")
-            HStack(spacing: 38) {
-                controlButton("chevron.left", keyCode: 37, accessibilityKey: "controls.left")
-                controlButton("chevron.right", keyCode: 39, accessibilityKey: "controls.right")
-            }
-            controlButton("chevron.down", keyCode: 40, accessibilityKey: "controls.down")
         }
     }
 
-    private func controlButton(
-        _ symbol: String,
-        keyCode: Int,
-        accessibilityKey: LocalizedStringKey
-    ) -> some View {
-        GameControlButton(symbol: symbol, accessibilityKey: accessibilityKey) { pressed in
-            send(keyCode, pressed)
+    private func key(_ symbol: String, _ code: Int, _ label: LocalizedStringKey, _ size: CGFloat) -> some View {
+        GameControlButton(symbol: symbol, label: label, size: size, primary: code == 90 || code == 13) {
+            send(code, $0)
         }
+    }
+}
+
+private struct DirectionDisc: View {
+    let size: CGFloat
+    let send: (Int, Bool) -> Void
+    @State private var active: Set<Int> = []
+    @GestureState private var tracking = false
+
+    var body: some View {
+        ZStack {
+            Circle().fill(.black.opacity(0.6)).overlay(Circle().stroke(.white.opacity(0.32)))
+            Circle().fill(.white.opacity(0.15)).frame(width: size * 0.32)
+            ForEach(0..<4, id: \.self) { index in
+                let angle = Double(index) * 90
+                Image(systemName: "chevron.up")
+                    .font(.system(size: size * 0.14, weight: .bold))
+                    .foregroundStyle(active.contains([38,39,40,37][index]) ? Color.mint : Color.white)
+                    .offset(y: -size * 0.34)
+                    .rotationEffect(.degrees(angle))
+            }
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .updating($tracking) { _, state, _ in state = true }
+            .onChanged { value in
+                let dx = value.location.x - size / 2
+                let dy = value.location.y - size / 2
+                var keys = Set<Int>()
+                if hypot(dx, dy) > size * 0.105 {
+                    if abs(dx) > abs(dy) * 0.42 { keys.insert(dx < 0 ? 37 : 39) }
+                    if abs(dy) > abs(dx) * 0.42 { keys.insert(dy < 0 ? 38 : 40) }
+                }
+                update(keys)
+            }
+            .onEnded { _ in update([]) })
+        .onChange(of: tracking) { _, value in if !value { update([]) } }
+        .onDisappear { update([]) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("controls.direction")
+        .accessibilityAction(named: Text("controls.up")) { tap(38) }
+        .accessibilityAction(named: Text("controls.down")) { tap(40) }
+        .accessibilityAction(named: Text("controls.left")) { tap(37) }
+        .accessibilityAction(named: Text("controls.right")) { tap(39) }
+    }
+
+    private func tap(_ key: Int) {
+        Task { @MainActor in
+            send(key, true)
+            try? await Task.sleep(for: .milliseconds(100))
+            send(key, false)
+        }
+    }
+
+    private func update(_ keys: Set<Int>) {
+        guard keys != active else { return }
+        for key in active.subtracting(keys) { send(key, false) }
+        for key in keys.subtracting(active) { send(key, true) }
+        active = keys
     }
 }
 
 private struct GameControlButton: View {
     let symbol: String
-    let accessibilityKey: LocalizedStringKey
+    let label: LocalizedStringKey
+    let size: CGFloat
+    let primary: Bool
     let send: (Bool) -> Void
     @State private var held = false
+    @GestureState private var tracking = false
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.title3.bold())
-            .frame(width: 50, height: 50)
-            .background(.ultraThinMaterial, in: Circle())
-            .foregroundStyle(.primary)
+            .font(.system(size: size * 0.38, weight: .bold))
+            .frame(width: size, height: size)
+            .foregroundStyle(primary ? Color.black : Color.white)
+            .background(primary ? Color.mint : Color.black.opacity(0.68), in: Circle())
+            .overlay(Circle().stroke(.white.opacity(0.48)))
+            .scaleEffect(held ? 0.9 : 1)
             .contentShape(Circle())
-            .opacity(held ? 0.6 : 1)
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($tracking) { _, state, _ in state = true }
                 .onChanged { _ in setHeld(true) }
                 .onEnded { _ in setHeld(false) })
+            .onChange(of: tracking) { _, value in if !value { setHeld(false) } }
             .onDisappear { setHeld(false) }
-            .accessibilityLabel(accessibilityKey)
+            .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction {
-                Task { @MainActor in
-                    setHeld(true)
-                    try? await Task.sleep(for: .milliseconds(80))
-                    setHeld(false)
-                }
-            }
+            .accessibilityAction { setHeld(true); setHeld(false) }
     }
 
     private func setHeld(_ value: Bool) {

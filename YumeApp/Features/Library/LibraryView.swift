@@ -17,6 +17,7 @@ struct LibraryView: View {
     @AppStorage("library.layout.compact") private var compactLayout = LayoutMode.grid.rawValue
     @AppStorage("library.layout.regular") private var regularLayout = LayoutMode.grid.rawValue
     @State private var searchText = ""
+    @State private var filterID: String?
     @State private var sort = LibrarySort.recentlyPlayed
     @State private var presentsFileImporter = false
     @State private var archivePassword = ""
@@ -40,7 +41,21 @@ struct LibraryView: View {
     }
 
     private var visibleGames: [ImportedGame] {
-        LibraryQuery(searchText: searchText, sort: sort).apply(to: model.games)
+        let games = LibraryQuery(searchText: searchText, sort: sort).apply(to: model.games)
+        guard let filterID, engineIDs.contains(filterID) else { return games }
+        return games.filter { $0.engine.id.rawValue == filterID }
+    }
+
+    private var engineIDs: [String] {
+        Set(model.games.map { $0.engine.id.rawValue }).sorted()
+    }
+
+    private var featured: ImportedGame? {
+        guard searchText.isEmpty, filterID == nil else { return nil }
+        let games = model.games.filter { $0.compatibilityStatus.permitsLaunch }
+        return games.max { ($0.lastPlayedAt ?? .distantPast) < ($1.lastPlayedAt ?? .distantPast) }
+            .flatMap { $0.lastPlayedAt == nil ? nil : $0 }
+            ?? games.max { $0.importedAt < $1.importedAt }
     }
 
     var body: some View {
@@ -67,7 +82,10 @@ struct LibraryView: View {
                 list
             }
         }
-        .navigationTitle("library.title")
+        .navigationTitle("navigation.library")
+        .onChange(of: engineIDs) { _, ids in
+            if let filterID, !ids.contains(filterID) { self.filterID = nil }
+        }
         .searchable(text: $searchText, prompt: "library.search.prompt")
         .toolbar { toolbarContent }
         .sheet(isPresented: $presentsFileImporter) {
@@ -181,21 +199,93 @@ struct LibraryView: View {
     }
 
     private var emptyLibrary: some View {
-        ContentUnavailableView {
-            Label("library.empty.title", systemImage: "gamecontroller")
-        } description: {
-            Text("library.empty.message")
-        } actions: {
-            Button("library.import.action") {
-                presentsFileImporter = true
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                NightSky()
+                    .frame(height: horizontalSizeClass == .regular ? 270 : 214)
+                    .overlay(alignment: .bottomLeading) {
+                        Text(verbatim: "Yume").font(.system(size: 42, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white).padding(20)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 26))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("library.welcome").font(.title2.bold())
+                    Text("library.empty.message").foregroundStyle(.secondary)
+                }
+                Button { presentsFileImporter = true } label: {
+                    Label("library.import.action", systemImage: "plus")
+                        .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                VStack(alignment: .leading, spacing: 16) {
+                    Label("RPG Maker XP · VX · VX Ace · MV · MZ", systemImage: "gamecontroller")
+                    Label("Ren’Py · Kirikiri · ONScripter", systemImage: "text.book.closed")
+                    Label("TyranoScript · Flash · Artemis", systemImage: "sparkles.tv")
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: 640)
+            .padding(20)
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    @ViewBuilder
+    private var shelfHeader: some View {
+        if let game = featured {
+            Button { Task { await model.launch(game) } } label: {
+                GameArtworkView(game: game, artworkURL: artworkURLs[game.id])
+                    .frame(height: horizontalSizeClass == .regular ? 238 : 184)
+                    .overlay {
+                        LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        HStack(spacing: 16) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(LocalizedStringKey(game.lastPlayedAt == nil ? "library.newGame" : "library.recent"))
+                                    .font(.caption.bold()).foregroundStyle(.mint)
+                                Text(game.title).font(.title2.bold()).lineLimit(2)
+                                Text(game.engine.displayName).font(.subheadline).opacity(0.85)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "play.fill").font(.title3)
+                                .frame(width: 52, height: 52).foregroundStyle(.black).background(.mint, in: Circle())
+                        }
+                        .foregroundStyle(.white).padding(18)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("game.play")
+        }
+        if engineIDs.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip(nil, String(localized: "library.allGames"))
+                    ForEach(engineIDs, id: \.self) { id in
+                        if let game = model.games.first(where: { $0.engine.id.rawValue == id }) {
+                            chip(id, game.engine.displayName)
+                        }
+                    }
+                }.padding(.vertical, 3)
+            }
+        }
+    }
+
+    private func chip(_ id: String?, _ title: String) -> some View {
+        Button { filterID = id } label: {
+            Text(title).font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .foregroundStyle(filterID == id ? Color.white : Color.primary)
+                .background(filterID == id ? Color.indigo : Color.secondary.opacity(0.11), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var grid: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                shelfHeader
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: horizontalSizeClass == .regular ? 220 : 160), spacing: 14)],
                     spacing: 16
@@ -220,34 +310,44 @@ struct LibraryView: View {
     }
 
     private var list: some View {
-        List(visibleGames) { game in
-            NavigationLink {
-                GameDetailView(game: game, model: model)
-            } label: {
-                GameListItem(game: game, artworkURL: artworkURLs[game.id])
-            }
-            .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                Button(role: .destructive) {
-                    pendingDeletion = game
+        List {
+            VStack(alignment: .leading, spacing: 12) { shelfHeader }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            ForEach(visibleGames) { game in
+                NavigationLink {
+                    GameDetailView(game: game, model: model)
                 } label: {
-                    Label("game.delete", systemImage: "trash")
+                    GameListItem(game: game, artworkURL: artworkURLs[game.id])
                 }
-                .tint(.red)
+                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        pendingDeletion = game
+                    } label: {
+                        Label("game.delete", systemImage: "trash")
+                    }
+                    .tint(.red)
 
-                Button {
-                    beginRename(game)
-                } label: {
-                    Label("game.rename", systemImage: "pencil")
+                    Button {
+                        beginRename(game)
+                    } label: {
+                        Label("game.rename", systemImage: "pencil")
+                    }
+                    .tint(.blue)
                 }
-                .tint(.blue)
+                .contextMenu { gameActions(for: game) }
             }
-            .contextMenu { gameActions(for: game) }
         }
         .listStyle(.insetGrouped)
     }
 
     @ViewBuilder
     private func gameActions(for game: ImportedGame) -> some View {
+        if game.compatibilityStatus.permitsLaunch {
+            Button { Task { await model.launch(game) } } label: {
+                Label("game.play", systemImage: "play.fill")
+            }
+        }
         Button {
             beginRename(game)
         } label: {

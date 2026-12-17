@@ -56,12 +56,15 @@
     const keyInfo = {
         37: ["ArrowLeft", "ArrowLeft"], 38: ["ArrowUp", "ArrowUp"],
         39: ["ArrowRight", "ArrowRight"], 40: ["ArrowDown", "ArrowDown"],
+        16: ["Shift", "ShiftLeft"], 17: ["Control", "ControlLeft"],
+        33: ["PageUp", "PageUp"], 34: ["PageDown", "PageDown"],
+        81: ["q", "KeyQ"], 87: ["w", "KeyW"], 32: [" ", "Space"],
         90: ["z", "KeyZ"], 88: ["x", "KeyX"], 13: ["Enter", "Enter"], 27: ["Escape", "Escape"]
     };
     const dispatchKey = (target, keyCode, pressed) => {
         const [key, code] = keyInfo[keyCode] || ["", ""];
         const event = new KeyboardEvent(pressed ? "keydown" : "keyup", {
-            key, code, keyCode, which: keyCode, bubbles: true, composed: true, cancelable: true
+            key, code, keyCode, which: keyCode, shiftKey: held.has(16), ctrlKey: held.has(17), bubbles: true, composed: true, cancelable: true
         });
         // Some WebKit versions ignore legacy initializer fields used by RPG Maker.
         for (const property of ["keyCode", "which"]) {

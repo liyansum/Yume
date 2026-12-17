@@ -58,7 +58,7 @@ public enum GameLaunchAdapters {
             SimpleLaunchAdapter(
                 engineID: "rgss",
                 kind: .hostedRuntime(runtimeIdentifier: "mkxp-z"),
-                requiresUserRTP: true,
+                requiresUserRTP: false,
                 runtimeVersionLabel: "mkxp-z RGSS1/XP · RGSS2/VX · RGSS3/VX Ace"
             ),
             SimpleLaunchAdapter(

@@ -211,7 +211,7 @@
 
 "settings.rtp" = "執行階段套件（RTP）";
 "rtp.title" = "執行階段套件";
-"rtp.message" = "匯入你合法持有的 RPG Maker RTP ZIP。一個壓縮檔可同時包含 XP/app、XP/sys、VX/app 與 VXAce/app；Yume 會自動辨識並分別儲存。";
+"rtp.message" = "Yume 會依遊戲版本自動載入相符的素材。僅在缺少素材時需要補充 ZIP。";
 "rtp.empty.title" = "尚無執行階段套件";
 "rtp.empty.message" = "依賴標準素材的遊戲需要先在本機匯入對應的執行階段套件。";
 "rtp.import.action" = "匯入套件";
@@ -273,3 +273,17 @@
 "storage.saves.delete.bound.message" = "此存檔已綁定遊戲。刪除後遊戲會自動綁定新的空存檔，此操作無法復原。";
 "storage.operation.error.title" = "儲存空間操作失敗";
 "storage.operation.error.message" = "無法完成儲存空間操作，請查看 App 日誌中的詳細錯誤。";
+"library.welcome" = "加入第一款遊戲";
+"library.newGame" = "開始遊玩";
+"library.recent" = "上次遊玩";
+"library.allGames" = "全部遊戲";
+"rtp.embedded" = "已內建 · 自動載入";
+"controls.scale" = "按鍵大小";
+"controls.opacity" = "不透明度";
+"controls.history" = "回退";
+"controls.skip" = "按住快轉";
+"controls.prev" = "上一頁";
+"controls.next" = "下一頁";
+"controls.dash" = "按住奔跑";
+"controls.direction" = "移動方向";
+"player.exit.confirm" = "退出遊戲？尚未儲存的進度可能遺失。";

@@ -166,7 +166,21 @@ public struct SignatureGameDetector: GameDetector, Sendable {
         case let .directory(path):
             matchedPath = snapshot.matchingDirectory(path)
         case let .fileExtension(extensionName):
-            matchedPath = snapshot.files(withExtension: extensionName).first
+            let files = snapshot.files(withExtension: extensionName)
+            switch descriptor.id.rawValue {
+            case "rgss", "kirikiri":
+                // A wrapper is never the working directory of an archive below it.
+                matchedPath = files.first { !$0.contains("/") }
+            case "renpy":
+                // Only the project or its game directory may supply script markers.
+                // renpy/common contains the SDK's own scripts, not a playable title.
+                let root = snapshot.rootRelativePath.rawValue.lowercased()
+                guard !root.contains("/renpy/common/"), !root.hasSuffix("/renpy/common") else { return nil }
+                matchedPath = files.first { $0.lowercased().hasPrefix("game/") }
+                    ?? files.first { !$0.contains("/") }
+            default:
+                matchedPath = files.first
+            }
         }
 
         guard let matchedPath, let relativePath = try? StorageRelativePath(rawValue: matchedPath) else {

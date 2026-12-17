@@ -211,7 +211,7 @@
 
 "settings.rtp" = "运行时包（RTP）";
 "rtp.title" = "运行时包";
-"rtp.message" = "导入你合法持有的 RPG Maker RTP ZIP。一个压缩包可同时包含 XP/app、XP/sys、VX/app 和 VXAce/app；Yume 会自动识别并分别保存。";
+"rtp.message" = "Yume 会按游戏版本自动加载匹配的素材。仅在缺少素材时需要补充 ZIP。";
 "rtp.empty.title" = "尚无运行时包";
 "rtp.empty.message" = "依赖标准素材的游戏需要先在本地导入对应运行时包。";
 "rtp.import.action" = "导入包";
@@ -273,3 +273,17 @@
 "storage.saves.delete.bound.message" = "此存档已绑定游戏。删除后游戏会自动绑定一个新的空存档，此操作无法撤销。";
 "storage.operation.error.title" = "存储操作失败";
 "storage.operation.error.message" = "无法完成存储操作，请查看 App 日志了解详细错误。";
+"library.welcome" = "添加第一款游戏";
+"library.newGame" = "开始游玩";
+"library.recent" = "上次游玩";
+"library.allGames" = "全部游戏";
+"rtp.embedded" = "已内置 · 自动加载";
+"controls.scale" = "按键大小";
+"controls.opacity" = "不透明度";
+"controls.history" = "回退";
+"controls.skip" = "按住快进";
+"controls.prev" = "上一页";
+"controls.next" = "下一页";
+"controls.dash" = "按住奔跑";
+"controls.direction" = "移动方向";
+"player.exit.confirm" = "退出游戏？尚未保存的进度可能丢失。";

@@ -75,6 +75,9 @@ def path_to_gamedir(basedir, name):
         The basename of the executable, with the extension removed.
     """
 
+    content = os.environ.get("YUME_RENPY_CONTENT")
+    if content and os.path.isdir(content):
+        return content
     override = os.environ.get("YUME_RENPY_GAMEDIR")
     if override and os.path.isdir(override):
         nested = os.path.join(override, "game")

@@ -216,7 +216,24 @@ unless defined?(MKXPSaveFS)
     # Modern games address UserData saves by absolute path, match
     # neither gate, and keep their files where they are. Delete both
     # recoveries once no install carries stranded saves.
+    # Yume: keep standard RGSS slots with the selected save library. The
+    # upstream portable-mode sweep must never move them back into original/.
+    def slot_target(path)
+      return nil unless path.is_a?(String) && root && cwd_at_game_root?
+      name = normalize_path(path).sub(/\A\.\//, '')
+      return nil unless name =~ /\A(?:save\d+|game|autosave|quicksave)\.(?:rxdata|rvdata2?)(?:\.bak|\.tmp)?\z/i
+      "#{root}/#{name}"
+    end
+
+    def slot_glob(pattern)
+      return nil unless pattern.is_a?(String) && root && cwd_at_game_root?
+      return nil unless pattern =~ /\A(?:save|game|autosave|quicksave)[0-9?*]*\.(?:rxdata|rvdata2?)\z/i
+      Dir._mkxp_orig_entries(root).select { |file| File.fnmatch(pattern, file) }.sort
+    end
+
     def path_for(path)
+      slot = slot_target(path)
+      return slot if slot
       maybe_recover_portable_path(path)
       recover_legacy_save(path)
       MKXPWindowsFonts.target(self, path) || path
@@ -289,6 +306,7 @@ unless defined?(MKXPSaveFS)
       return unless base
 
       Dir._mkxp_orig_entries(base).each do |name|
+        next if slot_target(name)
         next unless save_filename?(name)
         next unless File.fnmatch(normalized, name)
         next unless File._mkxp_orig_file("#{base}/#{name}")
@@ -720,7 +738,7 @@ unless defined?(MKXPSaveFS)
       end
       return if names.nil?
 
-      movable = names.reject { |name| skip_portable_entry?(name) }
+      movable = names.reject { |name| slot_target(name) || skip_portable_entry?(name) }
       return if movable.empty?
 
       Dir._mkxp_orig_mkdir(PORTABLE_SAVE_DIR) unless orig_exist?(PORTABLE_SAVE_DIR)
@@ -1095,6 +1113,11 @@ class << Dir
   # into the working directory (see recover_saves_for_glob), so slot
   # enumeration and the open that follows see the same folder.
   def glob(pattern, *args, &block)
+    if args.empty? && (slots = MKXPSaveFS.slot_glob(pattern))
+      return slots unless block
+      slots.each(&block)
+      return nil
+    end
     MKXPSaveFS.recover_saves_for_glob(pattern)
     _mkxp_orig_glob(pattern, *args, &block)
   end
@@ -1104,6 +1127,9 @@ class << Dir
 
   # Dir[] shares glob's recovery. Ancient slot pickers use both.
   def [](*patterns)
+    if patterns.length == 1 && (slots = MKXPSaveFS.slot_glob(patterns.first))
+      return slots
+    end
     MKXPSaveFS.recover_saves_for_glob(patterns)
     _mkxp_orig_brackets(*patterns)
   end

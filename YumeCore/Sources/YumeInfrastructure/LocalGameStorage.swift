@@ -387,33 +387,32 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
         try validateExistingManagedDirectory(original)
 
         let entries = try scannedEntries(at: original)
-        var candidates: Set<String> = [""]
-        for entry in entries where !entry.isDirectory {
-            let components = entry.relativePath.split(separator: "/").dropLast().map(String.init)
-            let maximumDepth = min(8, components.count)
-            guard maximumDepth > 0 else { continue }
-            for depth in 1...maximumDepth {
-                candidates.insert(components.prefix(depth).joined(separator: "/"))
+        // Index each path under its ancestors once. Scanning the whole tree
+        // for every asset folder is quadratic on large RPG exports.
+        struct Contents {
+            var files = Set<String>()
+            var directories = Set<String>()
+        }
+        var index: [String: Contents] = [:]
+        for entry in entries {
+            let parts = entry.relativePath.split(separator: "/")
+            guard !parts.isEmpty, !parts.contains("__MACOSX"),
+                  parts.last?.hasPrefix("._") != true else { continue }
+            for depth in 0...min(8, parts.count - 1) {
+                let parent = parts.prefix(depth).joined(separator: "/")
+                let relative = parts.dropFirst(depth).joined(separator: "/")
+                if entry.isDirectory {
+                    index[parent, default: Contents()].directories.insert(relative)
+                } else {
+                    index[parent, default: Contents()].files.insert(relative)
+                }
             }
         }
 
-        return try candidates.sorted().compactMap { candidate -> DetectionSnapshot? in
-            let prefix = candidate.isEmpty ? "" : candidate + "/"
-            var files: Set<String> = []
-            var directories: Set<String> = []
-
-            for entry in entries {
-                guard entry.relativePath.hasPrefix(prefix) else { continue }
-                let descendant = String(entry.relativePath.dropFirst(prefix.count))
-                guard !descendant.isEmpty else { continue }
-                if entry.isDirectory {
-                    directories.insert(descendant)
-                } else {
-                    files.insert(descendant)
-                }
-            }
-            guard !files.isEmpty else { return nil }
-
+        return try index.keys.sorted().compactMap { candidate -> DetectionSnapshot? in
+            guard let contents = index[candidate], !contents.files.isEmpty else { return nil }
+            let files = contents.files
+            let directories = contents.directories
             let rootPath = candidate.isEmpty
                 ? Self.originalDirectoryName
                 : Self.originalDirectoryName + "/" + candidate
@@ -736,7 +735,7 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
         ) != nil {
             contentRoot = nestedWebRoot.standardizedFileURL
         }
-        let entryPointNames = ["index.html", "tyrano.html", "game.html"]
+        let entryPointNames = ["index.html", "index.htm", "tyrano.html", "game.html"]
         let entryPoint = try entryPointNames.lazy.compactMap { name -> StorageRelativePath? in
             guard let url = try existingChild(
                 named: name,
@@ -745,6 +744,26 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
             ) else { return nil }
             return try StorageRelativePath(rawValue: url.lastPathComponent)
         }.first
+        if manifest.game.engine.id.rawValue == "rgss" {
+            // Copy pre-upgrade local slots once, without changing imported data
+            // or overwriting any existing save. Store the marker per game, not
+            // per library so switching libraries cannot resurrect deleted slots.
+            let marker = gameRoot.appendingPathComponent(".rgss-slots-v1")
+            if !fileManager.fileExists(atPath: marker.path) {
+                for file in try fileManager.contentsOfDirectory(at: contentRoot, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]) {
+                    let name = file.lastPathComponent
+                    guard name.range(of: #"^(save[0-9]+|game|autosave|quicksave)\.(rxdata|rvdata2?)$"#,
+                                     options: [.regularExpression, .caseInsensitive]) != nil else { continue }
+                    let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                    let target = ensured.filesURL.appendingPathComponent(name)
+                    if info.isRegularFile == true, info.isSymbolicLink != true, !fileManager.fileExists(atPath: target.path) {
+                        try fileManager.copyItem(at: file, to: target)
+                        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+                    }
+                }
+                try Data().write(to: marker, options: .atomic)
+            }
+        }
         let runtimeEntryPoint = manifest.detection.evidence.first { evidence in
             evidence.kind == .requiredFile
                 && !evidence.relativePath.rawValue.hasSuffix("/")
@@ -1140,8 +1159,32 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
 
     public func rtpMountRoots(for game: ImportedGame) async throws -> [URL] {
         try await prepareStorage()
+        guard game.engine.id.rawValue == "rgss" else { return [] }
         let rgssVariant = try detectedRPGMakerRTPVariant(for: game)
-        return try loadRTPIndex().packages
+        var roots: [URL] = []
+        if let variant = rgssVariant {
+            let gameRoot = gameRootURL(for: game.id)
+            let manifest = try loadGameManifest(at: gameRoot)
+            let original = gameRoot.appendingPathComponent(Self.originalDirectoryName)
+            var dir = gameRoot.appendingPathComponent(manifest.contentRoot.rawValue)
+            // Treat RTP adjacent to the game as local to this import. Never search
+            // another game's container, or copy these assets into the shared store.
+            while dir.pathComponents.starts(with: original.pathComponents) {
+                if let rtp = try existingChild(named: "RTP", in: dir, expectedDirectory: true),
+                   let packages = try? discoverRPGMakerRTPRoots(
+                       archiveURL: rtp, extractionRoot: rtp, variantHint: variant
+                   ), let root = packages[variant] {
+                    roots.append(root)
+                }
+                if dir.pathComponents == original.pathComponents { break }
+                dir.deleteLastPathComponent()
+            }
+            if let bundle = Bundle.main.resourceURL {
+                let root = bundle.appendingPathComponent("Runtimes/RTP/" + variant.rawValue)
+                if fileManager.fileExists(atPath: root.path) { roots.append(root) }
+            }
+        }
+        return roots + (try loadRTPIndex()).packages
             .filter { package in
                 guard package.engineID == game.engine.id else { return false }
                 guard game.engine.id.rawValue == "rgss" else { return true }
@@ -1417,7 +1460,11 @@ public actor LocalGameStorage: GameImportStorage, GameLibrary, GameContentProvid
         var paths = manifest.detection.evidence.map {
             $0.relativePath.rawValue.lowercased()
         }
-        let original = gameRoot.appendingPathComponent("original", isDirectory: true)
+        // Prefer the selected game over unrelated INIs in the archive.
+        if paths.contains(where: { $0.hasSuffix("scripts.rvdata2") || $0.hasSuffix(".rgss3a") }) { return .vxAce }
+        if paths.contains(where: { $0.hasSuffix("scripts.rvdata") || $0.hasSuffix(".rgss2a") }) { return .vx }
+        if paths.contains(where: { $0.hasSuffix("scripts.rxdata") || $0.hasSuffix(".rgssad") }) { return .xp }
+        let original = gameRoot.appendingPathComponent(manifest.contentRoot.rawValue, isDirectory: true)
         var iniVariant: RPGMakerRTPVariant?
         if fileManager.fileExists(atPath: original.path) {
             let enumerator = fileManager.enumerator(

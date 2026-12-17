@@ -120,6 +120,7 @@ trap 'rm -rf "$probe_test_root"' EXIT
 python3 Scripts/generate_runtime_probes.py --output "$probe_test_root/projects"
 YUME_TEST_PROBES_ROOT="$probe_test_root/projects" "$swift_bin" test --package-path YumeCore
 Scripts/test_provider_shutdown.sh
+ruby Scripts/test_rgss_saves.rb
 node Scripts/test_web_runtime.js
 python3 Scripts/test_renpy_bootstrap.py
 python3 Scripts/test_native_runtime_fingerprints.py

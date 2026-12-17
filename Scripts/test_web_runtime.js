@@ -28,6 +28,14 @@ function host(engine = "rpg-maker-mv") {
 }
 {
     const h = host();
+    for (const key of [16, 37, 38, 90]) h.context.__yumeSetKey(key, true);
+    assert.deepEqual(h.inputs.map(e => e.code), ["ShiftLeft", "ArrowLeft", "ArrowUp", "KeyZ"]);
+    assert(h.inputs.every(e => e.shiftKey));
+    h.listeners.blur();
+    assert.equal(h.inputs.filter(e => e.type === "keyup").length, 4);
+}
+{
+    const h = host();
     h.context.__yumeSetKey(38, true);
     assert.deepEqual(h.inputs.map(event => event.type), ["keydown"], "a held key must survive frame polling");
     assert.equal(h.inputs[0].code, "ArrowUp");

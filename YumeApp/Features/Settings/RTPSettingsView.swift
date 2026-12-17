@@ -17,9 +17,15 @@ struct RTPSettingsView: View {
         model.rtpPackages.sorted { $0.engineID.rawValue < $1.engineID.rawValue }
     }
 
+    private var embedded: [RPGMakerRTPVariant] {
+        RPGMakerRTPVariant.allCases.filter { variant in
+            Bundle.main.url(forResource: variant.rawValue, withExtension: nil, subdirectory: "Runtimes/RTP") != nil
+        }
+    }
+
     var body: some View {
         Group {
-            if sortedPackages.isEmpty {
+            if sortedPackages.isEmpty && embedded.isEmpty {
                 ContentUnavailableView {
                     Label("rtp.empty.title", systemImage: "shippingbox")
                 } description: {
@@ -101,6 +107,14 @@ struct RTPSettingsView: View {
 
     private var packageList: some View {
         List {
+            if !embedded.isEmpty {
+                Section("rtp.embedded") {
+                    ForEach(embedded, id: \.self) { variant in
+                        Label(variant.localizedNameKey, systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.teal)
+                    }
+                }
+            }
             Section {
                 Text("rtp.message")
                     .font(.footnote)
