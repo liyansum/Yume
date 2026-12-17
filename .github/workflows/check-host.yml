@@ -24,30 +24,15 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-      - name: Test RGSS save paths
-        run: ruby Scripts/test_rgss_saves.rb
       - name: Run tests and project probes
         run: Scripts/verify_pretest.sh
-      - name: Compile SwiftUI without linking native runtimes
+      - name: Run the library and WebKit save probe in Simulator
         if: success() || failure()
-        run: |
-          set -eo pipefail
-          # Compile the actual Swift sources as a standalone library to get
-          # device SDK diagnostics without first building all interpreters.
-          mkdir -p "$RUNNER_TEMP/Host/Sources/Player"
-          find YumeApp -name '*.swift' -exec cp {} "$RUNNER_TEMP/Host/Sources/Player/" \;
-          cd "$RUNNER_TEMP/Host"
-          cat > Package.swift <<'SWIFT'
-          // swift-tools-version: 6.2
-          import PackageDescription
-          import Foundation
-          let core = ProcessInfo.processInfo.environment["GITHUB_WORKSPACE"]! + "/YumeCore"
-          let package = Package(name: "Host", platforms: [.iOS(.v18)],
-            products: [.library(name: "Player", targets: ["Player"])],
-            dependencies: [.package(path: core)],
-            targets: [.target(name: "Player", dependencies:
-              ["YumeDomain", "YumeInfrastructure", "YumeApplication", "YumeEngineHost"].map {
-                .product(name: $0, package: "YumeCore")
-              }, swiftSettings: [.defaultIsolation(MainActor.self)])])
-          SWIFT
-          xcodebuild -scheme Player -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        run: bash Scripts/test_simulator_host.sh
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Simulator-screens
+          path: ${{ runner.temp }}/YumeScreens/*.png
+          retention-days: 7
